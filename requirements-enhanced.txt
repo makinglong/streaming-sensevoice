@@ -1,0 +1,39 @@
+# Enhanced ASR Streaming Service Requirements
+# Core ASR and audio processing
+funasr>=1.0.0
+torch>=1.13.0,<=2.3.0
+torchaudio>=0.13.0
+numpy==1.26.3
+soundfile>=0.12.1
+pysilero>=1.0.0
+online-fbank>=1.0.0
+asr-decoder>=1.0.0
+onnx>=1.14.0
+onnxconverter-common>=1.13.0
+
+# Web framework and WebSocket support
+fastapi[standard]>=0.104.0
+uvicorn[standard]>=0.24.0
+websockets>=11.0.0
+python-multipart>=0.0.6
+
+# Data validation and settings
+pydantic>=2.4.0
+pydantic-settings>=2.0.0
+
+# Logging and utilities
+loguru>=0.7.0
+python-json-logger>=2.0.0
+
+# Audio format support
+pydub>=0.25.1
+
+# Optional: GPU support (uncomment if using CUDA)
+# torch>=1.13.0+cu118 --extra-index-url https://download.pytorch.org/whl/cu118
+# torchaudio>=0.13.0+cu118 --extra-index-url https://download.pytorch.org/whl/cu118
+
+# Development and testing (optional)
+# pytest>=7.0.0
+# pytest-asyncio>=0.21.0
+# black>=23.0.0
+# isort>=5.12.0

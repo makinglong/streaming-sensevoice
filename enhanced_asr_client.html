@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>实时语音识别 - Enhanced ASR</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+            overflow-x: hidden;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            color: white;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 300px;
+            gap: 20px;
+            flex: 1;
+        }
+
+        @media (max-width: 768px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .transcription-panel {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .control-panel {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            backdrop-filter: blur(10px);
+            height: fit-content;
+        }
+
+        .record-controls {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .record-button {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            border: none;
+            background: linear-gradient(135deg, #ff6b6b, #ee5a24);
+            color: white;
+            font-size: 24px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(238, 90, 36, 0.4);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .record-button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 6px 20px rgba(238, 90, 36, 0.6);
+        }
+
+        .record-button.recording {
+            background: linear-gradient(135deg, #ff4757, #c44569);
+            animation: pulse 1.5s infinite;
+        }
+
+        .record-button.recording::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 20px;
+            height: 20px;
+            background: white;
+            border-radius: 2px;
+            transform: translate(-50%, -50%);
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(255, 71, 87, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(255, 71, 87, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 71, 87, 0); }
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 15px 0;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .status-disconnected { background: #95a5a6; }
+        .status-connected { background: #27ae60; }
+        .status-listening { background: #f39c12; animation: blink 1s infinite; }
+        .status-processing { background: #e74c3c; animation: blink 0.5s infinite; }
+
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0.3; }
+        }
+
+        .audio-visualizer {
+            height: 60px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            margin: 15px 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .visualizer-bars {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+        }
+
+        .bar {
+            width: 3px;
+            background: linear-gradient(to top, #667eea, #764ba2);
+            border-radius: 2px;
+            transition: height 0.1s ease;
+        }
+
+        .transcription-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #eee;
+        }
+
+        .transcription-header h2 {
+            font-size: 1.5rem;
+            color: #2c3e50;
+        }
+
+        .clear-button {
+            padding: 8px 16px;
+            background: #e74c3c;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s ease;
+        }
+
+        .clear-button:hover {
+            background: #c0392b;
+        }
+
+        .transcription-content {
+            flex: 1;
+            overflow-y: auto;
+            max-height: 500px;
+            padding-right: 10px;
+        }
+
+        .transcription-content::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .transcription-content::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 3px;
+        }
+
+        .transcription-content::-webkit-scrollbar-thumb {
+            background: #c1c1c1;
+            border-radius: 3px;
+        }
+
+        .transcription-item {
+            margin-bottom: 15px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            border-left: 4px solid #667eea;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .transcription-item.partial {
+            border-left-color: #f39c12;
+            background: linear-gradient(90deg, #fff3cd 0%, #f8f9fa 100%);
+        }
+
+        .transcription-item.final {
+            border-left-color: #27ae60;
+            background: linear-gradient(90deg, #d1ecf1 0%, #f8f9fa 100%);
+        }
+
+        .transcription-item.current {
+            transform: scale(1.02);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
+        }
+
+        .transcription-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 12px;
+            color: #6c757d;
+        }
+
+        .chunk-id {
+            font-weight: 600;
+            color: #495057;
+        }
+
+        .timestamp {
+            font-family: 'Courier New', monospace;
+            background: rgba(102, 126, 234, 0.1);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .transcription-text {
+            font-size: 16px;
+            line-height: 1.5;
+            color: #2c3e50;
+            word-wrap: break-word;
+        }
+
+        .transcription-text.partial {
+            font-style: italic;
+            opacity: 0.8;
+        }
+
+        .settings-section {
+            margin-bottom: 25px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #eee;
+        }
+
+        .settings-section h3 {
+            font-size: 1.1rem;
+            margin-bottom: 15px;
+            color: #2c3e50;
+        }
+
+        .setting-item {
+            margin-bottom: 12px;
+        }
+
+        .setting-item label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 14px;
+            color: #495057;
+            font-weight: 500;
+        }
+
+        .setting-item input[type="range"] {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: #ddd;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        .setting-item input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #667eea;
+            cursor: pointer;
+        }
+
+        .setting-value {
+            font-size: 12px;
+            color: #6c757d;
+            text-align: right;
+        }
+
+        .session-info {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+
+        .session-info h4 {
+            margin-bottom: 10px;
+            color: #2c3e50;
+        }
+
+        .info-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+            font-size: 13px;
+        }
+
+        .info-label {
+            color: #6c757d;
+        }
+
+        .info-value {
+            color: #2c3e50;
+            font-weight: 500;
+        }
+
+        .toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 12px 20px;
+            border-radius: 6px;
+            color: white;
+            font-weight: 500;
+            z-index: 1000;
+            transform: translateX(100%);
+            transition: transform 0.3s ease;
+        }
+
+        .toast.show {
+            transform: translateX(0);
+        }
+
+        .toast.info { background: #3498db; }
+        .toast.success { background: #27ae60; }
+        .toast.warning { background: #f39c12; }
+        .toast.error { background: #e74c3c; }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #6c757d;
+        }
+
+        .empty-state i {
+            font-size: 48px;
+            margin-bottom: 15px;
+            opacity: 0.5;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1>🎤 实时语音识别</h1>
+            <p>基于 SenseVoice 的实时流式语音识别服务</p>
+        </header>
+
+        <div class="main-content">
+            <div class="transcription-panel">
+                <div class="transcription-header">
+                    <h2>识别结果</h2>
+                    <button class="clear-button" onclick="clearTranscriptions()">清除</button>
+                </div>
+                <div class="transcription-content" id="transcriptionContent">
+                    <div class="empty-state">
+                        <div style="font-size: 48px; margin-bottom: 15px; opacity: 0.5;">🎙️</div>
+                        <p>点击录音按钮开始语音识别</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="control-panel">
+                <div class="record-controls">
+                    <button class="record-button" id="recordButton" onclick="toggleRecording()">
+                        🎤
+                    </button>
+                    <div class="status-indicator" id="statusIndicator">
+                        <div class="status-dot status-disconnected"></div>
+                        <span>未连接</span>
+                    </div>
+                </div>
+
+                <div class="audio-visualizer" id="audioVisualizer">
+                    <div class="visualizer-bars" id="visualizerBars">
+                        <!-- 可视化条形图将通过 JavaScript 动态生成 -->
+                    </div>
+                </div>
+
+                <div class="settings-section">
+                    <h3>⚙️ 设置</h3>
+                    <div class="setting-item">
+                        <label for="vadThreshold">VAD 阈值</label>
+                        <input type="range" id="vadThreshold" min="0.1" max="0.9" step="0.1" value="0.5">
+                        <div class="setting-value" id="vadThresholdValue">0.5</div>
+                    </div>
+                    <div class="setting-item">
+                        <label for="chunkDuration">音频块时长 (秒)</label>
+                        <input type="range" id="chunkDuration" min="0.05" max="0.5" step="0.05" value="0.1">
+                        <div class="setting-value" id="chunkDurationValue">0.1s</div>
+                    </div>
+                    <div class="setting-item">
+                        <label for="minSilenceDuration">最小静音时长 (毫秒)</label>
+                        <input type="range" id="minSilenceDuration" min="200" max="2000" step="50" value="550">
+                        <div class="setting-value" id="minSilenceDurationValue">550ms</div>
+                    </div>
+                </div>
+
+                <div class="session-info" id="sessionInfo" style="display: none;">
+                    <h4>📊 会话信息</h4>
+                    <div class="info-item">
+                        <span class="info-label">会话ID:</span>
+                        <span class="info-value" id="sessionId">-</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">连接时间:</span>
+                        <span class="info-value" id="connectionTime">-</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">识别段数:</span>
+                        <span class="info-value" id="transcriptionCount">0</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">总时长:</span>
+                        <span class="info-value" id="totalDuration">0.0s</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recorder.js library -->
+    <script src="https://cdn.jsdelivr.net/gh/xiangyuecn/Recorder@1.3.24102001/src/recorder-core.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/xiangyuecn/Recorder@1.3.24102001/src/engine/mp3.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/xiangyuecn/Recorder@1.3.24102001/src/engine/mp3-engine.js"></script>
+
+    <script>
+        // Global variables
+        let websocket = null;
+        let recorder = null;
+        let isRecording = false;
+        let sessionId = null;
+        let connectionStartTime = null;
+        let transcriptionCount = 0;
+        let currentTranscriptions = new Map();
+        let visualizerBars = [];
+        let audioContext = null;
+        let analyser = null;
+
+        // DOM elements
+        const recordButton = document.getElementById('recordButton');
+        const statusIndicator = document.getElementById('statusIndicator');
+        const transcriptionContent = document.getElementById('transcriptionContent');
+        const sessionInfo = document.getElementById('sessionInfo');
+
+        // Settings elements
+        const vadThreshold = document.getElementById('vadThreshold');
+        const chunkDuration = document.getElementById('chunkDuration');
+        const minSilenceDuration = document.getElementById('minSilenceDuration');
+
+        // Initialize visualizer bars
+        function initializeVisualizer() {
+            const visualizerBars = document.getElementById('visualizerBars');
+            for (let i = 0; i < 32; i++) {
+                const bar = document.createElement('div');
+                bar.className = 'bar';
+                bar.style.height = '4px';
+                visualizerBars.appendChild(bar);
+                visualizerBars.push(bar);
+            }
+        }
+
+        // Update visualizer with audio data
+        function updateVisualizer(audioData) {
+            if (!audioData || visualizerBars.length === 0) return;
+            
+            const bars = document.querySelectorAll('.bar');
+            bars.forEach((bar, index) => {
+                const height = Math.max(4, (audioData[index] || 0) * 50);
+                bar.style.height = `${height}px`;
+            });
+        }
+
+        // Update setting values display
+        function updateSettingValues() {
+            document.getElementById('vadThresholdValue').textContent = vadThreshold.value;
+            document.getElementById('chunkDurationValue').textContent = chunkDuration.value + 's';
+            document.getElementById('minSilenceDurationValue').textContent = minSilenceDuration.value + 'ms';
+        }
+
+        // Event listeners for settings
+        vadThreshold.addEventListener('input', updateSettingValues);
+        chunkDuration.addEventListener('input', updateSettingValues);
+        minSilenceDuration.addEventListener('input', updateSettingValues);
+
+        // Update status indicator
+        function updateStatus(status, message) {
+            const dot = statusIndicator.querySelector('.status-dot');
+            const text = statusIndicator.querySelector('span');
+            
+            dot.className = `status-dot status-${status}`;
+            text.textContent = message;
+        }
+
+        // Show toast notification
+        function showToast(message, type = 'info', duration = 3000) {
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            
+            setTimeout(() => toast.classList.add('show'), 100);
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => document.body.removeChild(toast), 300);
+            }, duration);
+        }
+
+        // Format timestamp
+        function formatTimestamp(timestamp) {
+            const date = new Date(timestamp * 1000);
+            return date.toLocaleTimeString('zh-CN', { 
+                hour12: false, 
+                hour: '2-digit', 
+                minute: '2-digit', 
+                second: '2-digit',
+                fractionalSecondDigits: 1
+            });
+        }
+
+        // Format duration
+        function formatDuration(seconds) {
+            if (seconds < 60) {
+                return `${seconds.toFixed(1)}s`;
+            } else if (seconds < 3600) {
+                const minutes = Math.floor(seconds / 60);
+                const remainingSeconds = (seconds % 60).toFixed(1);
+                return `${minutes}m ${remainingSeconds}s`;
+            } else {
+                const hours = Math.floor(seconds / 3600);
+                const minutes = Math.floor((seconds % 3600) / 60);
+                const remainingSeconds = (seconds % 60).toFixed(1);
+                return `${hours}h ${minutes}m ${remainingSeconds}s`;
+            }
+        }
+
+        // Create or update transcription item
+        function updateTranscriptionItem(data) {
+            const key = `${data.session_id}_${data.chunk_id}`;
+            let item = document.getElementById(key);
+            
+            if (!item) {
+                item = document.createElement('div');
+                item.id = key;
+                item.className = 'transcription-item';
+                
+                const meta = document.createElement('div');
+                meta.className = 'transcription-meta';
+                
+                const chunkId = document.createElement('span');
+                chunkId.className = 'chunk-id';
+                chunkId.textContent = `#${data.chunk_id}`;
+                
+                const timestamp = document.createElement('span');
+                timestamp.className = 'timestamp';
+                timestamp.textContent = formatTimestamp(data.timestamp);
+                
+                meta.appendChild(chunkId);
+                meta.appendChild(timestamp);
+                
+                const text = document.createElement('div');
+                text.className = 'transcription-text';
+                
+                item.appendChild(meta);
+                item.appendChild(text);
+                
+                // Insert at the beginning
+                const firstChild = transcriptionContent.firstChild;
+                if (firstChild && !firstChild.classList.contains('empty-state')) {
+                    transcriptionContent.insertBefore(item, firstChild);
+                } else {
+                    transcriptionContent.innerHTML = '';
+                    transcriptionContent.appendChild(item);
+                }
+                
+                transcriptionCount++;
+                document.getElementById('transcriptionCount').textContent = transcriptionCount;
+            }
+            
+            // Update content
+            const textElement = item.querySelector('.transcription-text');
+            textElement.textContent = data.data.raw_text;
+            
+            // Update classes based on status
+            item.className = 'transcription-item';
+            textElement.className = 'transcription-text';
+            
+            if (data.is_final) {
+                item.classList.add('final');
+                
+                // Update timestamp to show duration
+                const timestampElement = item.querySelector('.timestamp');
+                if (data.end_at) {
+                    const duration = (data.end_at - data.begin_at).toFixed(1);
+                    timestampElement.textContent = `${formatTimestamp(data.timestamp)} (${duration}s)`;
+                }
+            } else {
+                item.classList.add('partial', 'current');
+                textElement.classList.add('partial');
+            }
+            
+            // Remove current class from other items
+            if (!data.is_final) {
+                document.querySelectorAll('.transcription-item.current').forEach(el => {
+                    if (el.id !== key) {
+                        el.classList.remove('current');
+                    }
+                });
+            } else {
+                item.classList.remove('current');
+            }
+            
+            // Auto scroll to show latest transcription
+            item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        // Handle WebSocket messages
+        function handleWebSocketMessage(event) {
+            try {
+                const data = JSON.parse(event.data);
+                
+                switch (data.type) {
+                    case 'session':
+                        if (data.status === 'connected') {
+                            sessionId = data.session_id;
+                            connectionStartTime = data.timestamp;
+                            document.getElementById('sessionId').textContent = sessionId.substring(0, 8) + '...';
+                            document.getElementById('connectionTime').textContent = formatTimestamp(data.timestamp);
+                            sessionInfo.style.display = 'block';
+                            showToast('连接成功', 'success');
+                        }
+                        break;
+                        
+                    case 'transcription':
+                        updateTranscriptionItem(data);
+                        break;
+                        
+                    case 'vad':
+                        if (data.is_active) {
+                            updateStatus('listening', '检测到语音');
+                        } else {
+                            updateStatus('connected', '等待语音');
+                        }
+                        break;
+                        
+                    case 'status':
+                        const level = data.level;
+                        showToast(data.message, level === 'info' ? 'info' : level);
+                        if (level === 'error') {
+                            updateStatus('disconnected', '发生错误');
+                        }
+                        break;
+                        
+                    default:
+                        console.log('Unknown message type:', data.type);
+                }
+            } catch (error) {
+                console.error('Error parsing WebSocket message:', error);
+            }
+        }
+
+        // Connect to WebSocket
+        function connectWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/api/realtime/ws?` +
+                `chunk_duration=${chunkDuration.value}&` +
+                `vad_threshold=${vadThreshold.value}&` +
+                `vad_min_silence_duration_ms=${minSilenceDuration.value}`;
+            
+            websocket = new WebSocket(wsUrl);
+            
+            websocket.onopen = function(event) {
+                console.log('WebSocket connected');
+                updateStatus('connected', '已连接');
+            };
+            
+            websocket.onmessage = handleWebSocketMessage;
+            
+            websocket.onclose = function(event) {
+                console.log('WebSocket disconnected');
+                updateStatus('disconnected', '连接断开');
+                websocket = null;
+                if (isRecording) {
+                    stopRecording();
+                }
+            };
+            
+            websocket.onerror = function(error) {
+                console.error('WebSocket error:', error);
+                updateStatus('disconnected', '连接错误');
+                showToast('WebSocket 连接错误', 'error');
+            };
+        }
+
+        // Initialize recorder
+        function initializeRecorder() {
+            return new Promise((resolve, reject) => {
+                recorder = Recorder({
+                    type: 'mp3',
+                    sampleRate: 16000,
+                    bitRate: 16,
+                    onProcess: function(buffers, powerLevel, bufferDuration, bufferSampleRate, newBufferIdx, asyncEnd) {
+                        // Update visualizer with power level
+                        const normalizedPower = Math.min(100, Math.max(0, powerLevel)) / 100;
+                        const audioData = new Array(32).fill(normalizedPower);
+                        updateVisualizer(audioData);
+                        
+                        // Update total duration
+                        if (connectionStartTime) {
+                            const totalTime = (Date.now() / 1000) - connectionStartTime;
+                            document.getElementById('totalDuration').textContent = formatDuration(totalTime);
+                        }
+                    },
+                    takeoffEncodeChunk: function(chunkBytes) {
+                        // Send audio chunk to WebSocket
+                        if (websocket && websocket.readyState === WebSocket.OPEN) {
+                            websocket.send(chunkBytes);
+                        }
+                    }
+                });
+                
+                recorder.open(
+                    function() {
+                        console.log('Recorder opened successfully');
+                        resolve();
+                    },
+                    function(msg, isUserNotAllow) {
+                        const errorMsg = isUserNotAllow ? '用户拒绝了麦克风权限' : `无法访问麦克风: ${msg}`;
+                        console.error(errorMsg);
+                        showToast(errorMsg, 'error');
+                        reject(new Error(errorMsg));
+                    }
+                );
+            });
+        }
+
+        // Start recording
+        async function startRecording() {
+            try {
+                if (!websocket || websocket.readyState !== WebSocket.OPEN) {
+                    connectWebSocket();
+                    // Wait a moment for connection
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                }
+                
+                if (!recorder) {
+                    await initializeRecorder();
+                }
+                
+                recorder.start();
+                isRecording = true;
+                
+                recordButton.classList.add('recording');
+                recordButton.innerHTML = '';
+                updateStatus('processing', '正在录音');
+                
+                console.log('Recording started');
+                
+            } catch (error) {
+                console.error('Failed to start recording:', error);
+                showToast('录音启动失败', 'error');
+            }
+        }
+
+        // Stop recording
+        function stopRecording() {
+            if (recorder && isRecording) {
+                recorder.stop(
+                    function(blob, duration) {
+                        console.log('Recording stopped, duration:', duration);
+                    },
+                    function(error) {
+                        console.error('Stop recording error:', error);
+                    }
+                );
+            }
+            
+            isRecording = false;
+            recordButton.classList.remove('recording');
+            recordButton.innerHTML = '🎤';
+            updateStatus('connected', '已停止');
+            
+            // Reset visualizer
+            updateVisualizer(new Array(32).fill(0));
+        }
+
+        // Toggle recording
+        function toggleRecording() {
+            if (isRecording) {
+                stopRecording();
+            } else {
+                startRecording();
+            }
+        }
+
+        // Clear transcriptions
+        function clearTranscriptions() {
+            transcriptionContent.innerHTML = `
+                <div class="empty-state">
+                    <div style="font-size: 48px; margin-bottom: 15px; opacity: 0.5;">🎙️</div>
+                    <p>点击录音按钮开始语音识别</p>
+                </div>
+            `;
+            transcriptionCount = 0;
+            document.getElementById('transcriptionCount').textContent = '0';
+            currentTranscriptions.clear();
+        }
+
+        // Initialize the application
+        function initialize() {
+            console.log('Initializing Enhanced ASR Client');
+            
+            // Initialize visualizer
+            initializeVisualizer();
+            
+            // Update setting values
+            updateSettingValues();
+            
+            // Set up keyboard shortcuts
+            document.addEventListener('keydown', function(event) {
+                if (event.code === 'Space' && !event.target.matches('input, textarea, button')) {
+                    event.preventDefault();
+                    toggleRecording();
+                } else if (event.key === 'Escape') {
+                    if (isRecording) {
+                        stopRecording();
+                    }
+                } else if (event.key === 'Delete' && event.ctrlKey) {
+                    clearTranscriptions();
+                }
+            });
+            
+            // Prevent space bar from scrolling when used for recording
+            document.addEventListener('keydown', function(event) {
+                if (event.code === 'Space' && !event.target.matches('input, textarea')) {
+                    event.preventDefault();
+                }
+            });
+            
+            console.log('Enhanced ASR Client initialized');
+            showToast('应用已加载，按空格键开始录音', 'info');
+        }
+
+        // Start the application when page loads
+        document.addEventListener('DOMContentLoaded', initialize);
+
+        // Handle page unload
+        window.addEventListener('beforeunload', function() {
+            if (isRecording) {
+                stopRecording();
+            }
+            if (websocket) {
+                websocket.close();
+            }
+        });
+    </script>
+</body>
+</html>
